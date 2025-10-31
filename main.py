@@ -40,6 +40,14 @@ class Patient(BaseModel):
             return "Overweight"
         else:
             return "Obese"
+        
+class PatientUpdate(BaseModel):
+    name: Annotated[str | None, Field(default=None)]
+    city: Annotated[str | None, Field(default=None)]
+    age: Annotated[int | None, Field(default=None, gt=0, lt=120)]
+    gender: Annotated[Literal['male', 'female', 'others'] | None, Field(default=None)]
+    height: Annotated[float | None, Field(default=None, gt=0)]
+    weight: Annotated[float | None, Field(default=None, gt=0)]
 
 @app.get("/")
 def root():
@@ -95,3 +103,38 @@ def create_patient(patient: Patient):
     save_data(data)
 
     return JSONResponse(status_code=201, content={"message": "Patient created successfully"})
+
+# update patient
+@app.put('/edit/{patient_id}')
+def edit_patient(patient_id: str, patient_update: PatientUpdate):
+    # load existing data
+    data = load_data()
+
+    # check if patient ID exists
+    if patient_id not in data:
+        raise HTTPException(status_code=404, detail="Patient not found")
+    
+    # update patient data
+    existing_data = data[patient_id]
+    update_data = patient_update.model_dump(exclude_unset=True)
+    for key, value in update_data.items():
+        existing_data[key] = value
+    
+    # existing data -> pydantic object to recalculate computed fields
+    updated_patient = Patient(id=patient_id, **existing_data)
+    data[patient_id] = updated_patient.model_dump(exclude=['id'])
+
+    # save into json file
+    save_data(data)
+
+    return JSONResponse(status_code=200, content={"message": "Patient updated successfully"})
+
+# delete patient
+@app.delete('/delete/{patient_id}')
+def delete_patient(patient_id: str):
+    data = load_data()
+    if patient_id not in data:
+        raise HTTPException(status_code=404, detail="Patient not found")
+    del data[patient_id]
+    save_data(data)
+    return JSONResponse(status_code=200, content={"message": "Patient deleted successfully"})
